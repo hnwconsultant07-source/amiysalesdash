@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Account SDR Dashboard</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // Bonus calculation function
+        const calculateBonus = (meetingQualified) => {
+            let bonus = 0;
+            const bonusStructure = [20, 20, 20, 20, 20, 60, 70, 80, 90, 100];
+            
+            for (let i = 0; i < Math.min(meetingQualified, 10); i++) {
+                bonus += bonusStructure[i];
+            }
+            
+            // KPI bonus if 10 or more qualified meetings
+            if (meetingQualified >= 10) {
+                bonus += 250;
+            }
+            
+            return bonus;
+        };
+
+        function Dashboard() {
+            const [accounts, setAccounts] = useState([]);
+            const [selectedAccount, setSelectedAccount] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [selectedPeriod, setSelectedPeriod] = useState('thisMonth');
+            const [searchTerm, setSearchTerm] = useState('');
+            const [isConfigured, setIsConfigured] = useState(false);
+            const [showConfigModal, setShowConfigModal] = useState(false);
+            const [configData, setConfigData] = useState({});
+
+            // Generate mock data for demonstration
+            const generateMockAccounts = () => {
+                const clientNames = [
+                    'UBX', 'Discern', 'Guardz', 'Draftt', 'TechVision', 'CloudScale',
+                    'DataPrime', 'SecureNet', 'GrowthLabs', 'SalesFlow', 'LeadGen Pro',
+                    'Revenue Boost', 'Pipeline Plus', 'Connect360', 'OutreachMax',
+                    'B2B Masters', 'Enterprise Edge', 'SaaS Accelerator', 'Digital Growth',
+                    'Smart Sales', 'ProspectHub', 'DealFlow', 'Sales Engine', 'Growth Partners',
+                    'Market Leaders'
+                ];
+
+                return clientNames.map((name, idx) => {
+                    const numSDRs = Math.floor(Math.random() * 2) + 2; // 2-3 SDRs per account
+                    const sdrs = [];
+                    
+                    for (let i = 0; i < numSDRs; i++) {
+                        const meetingQualified = Math.floor(Math.random() * 15);
+                        sdrs.push({
+                            id: `${idx}-${i}`,
+                            name: `${name} SDR ${i + 1}`,
+                            callsMade: Math.floor(Math.random() * 400) + 100,
+                            callsConnected: Math.floor(Math.random() * 80) + 20,
+                            emailsSent: Math.floor(Math.random() * 600) + 200,
+                            meetingsScheduled: Math.floor(Math.random() * 20) + 5,
+                            meetingQualified: meetingQualified,
+                            bonus: calculateBonus(meetingQualified),
+                            kpiMet: meetingQualified >= 10
+                        });
+                    }
+
+                    // Calculate account totals
+                    const totals = sdrs.reduce((acc, sdr) => ({
+                        callsMade: acc.callsMade + sdr.callsMade,
+                        callsConnected: acc.callsConnected + sdr.callsConnected,
+                        emailsSent: acc.emailsSent + sdr.emailsSent,
+                        meetingsScheduled: acc.meetingsScheduled + sdr.meetingsScheduled,
+                        meetingQualified: acc.meetingQualified + sdr.meetingQualified,
+                        bonus: acc.bonus + sdr.bonus,
+                        kpisMet: acc.kpisMet + (sdr.kpiMet ? 1 : 0)
+                    }), { callsMade: 0, callsConnected: 0, emailsSent: 0, meetingsScheduled: 0, meetingQualified: 0, bonus: 0, kpisMet: 0 });
+
+                    return {
+                        id: idx,
+                        name: name,
+                        apiKey: '', // Will be configured
+                        sdrs: sdrs,
+                        totals: totals,
+                        sdrCount: numSDRs
+                    };
+                });
+            };
+
+            useEffect(() => {
+                // Check if configuration exists
+                const savedConfig = localStorage.getItem('sdr_accounts_config');
+                if (savedConfig) {
+                    setIsConfigured(true);
+                    loadDashboardData();
+                } else {
+                    setShowConfigModal(true);
+                }
+            }, []);
+
+            const loadDashboardData = () => {
+                setLoading(true);
+                setTimeout(() => {
+                    const mockData = generateMockAccounts();
+                    setAccounts(mockData);
+                    setLoading(false);
+                }, 1000);
+            };
+
+            const handleSaveConfig = (e) => {
+                e.preventDefault();
+                localStorage.setItem('sdr_accounts_config', JSON.stringify(configData));
+                setIsConfigured(true);
+                setShowConfigModal(false);
+                loadDashboardData();
+            };
+
+            const handleAccountClick = (account) => {
+                setSelectedAccount(account);
+            };
+
+            const handleBackToAccounts = () => {
+                setSelectedAccount(null);
+            };
+
+            // Filter accounts by search
+            const filteredAccounts = useMemo(() => {
+                return accounts.filter(account => 
+                    account.name.toLowerCase().includes(searchTerm.toLowerCase())
+                );
+            }, [accounts, searchTerm]);
+
+            // Calculate global totals
+            const globalTotals = useMemo(() => {
+                return accounts.reduce((acc, account) => ({
+                    callsMade: acc.callsMade + account.totals.callsMade,
+                    callsConnected: acc.callsConnected + account.totals.callsConnected,
+                    emailsSent: acc.emailsSent + account.totals.emailsSent,
+                    meetingsScheduled: acc.meetingsScheduled + account.totals.meetingsScheduled,
+                    meetingQualified: acc.meetingQualified + account.totals.meetingQualified,
+                    bonus: acc.bonus + account.totals.bonus,
+                    kpisMet: acc.kpisMet + account.totals.kpisMet
+                }), { callsMade: 0, callsConnected: 0, emailsSent: 0, meetingsScheduled: 0, meetingQualified: 0, bonus: 0, kpisMet: 0 });
+            }, [accounts]);
+
+            // Configuration Modal
+            if (showConfigModal) {
+                return (
+                    <div className="min-h-screen bg-gray-900 bg-opacity-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                            <h2 className="text-2xl font-bold text-gray-900 mb-6">Configure Client Accounts</h2>
+                            <p className="text-gray-600 mb-6">Add your 25 client accounts and their Apollo API keys</p>
+                            
+                            <form onSubmit={handleSaveConfig}>
+                                <div className="space-y-4 mb-6">
+                                    {[...Array(25)].map((_, idx) => (
+                                        <div key={idx} className="grid grid-cols-2 gap-4">
+                                            <input
+                                                type="text"
+                                                placeholder={`Account ${idx + 1} Name (e.g., UBX)`}
+                                                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                onChange={(e) => setConfigData({
+                                                    ...configData,
+                                                    [`account_${idx}_name`]: e.target.value
+                                                })}
+                                            />
+                                            <input
+                                                type="password"
+                                                placeholder="Apollo API Key"
+                                                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                onChange={(e) => setConfigData({
+                                                    ...configData,
+                                                    [`account_${idx}_key`]: e.target.value
+                                                })}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                                
+                                <div className="flex gap-4">
+                                    <button
+                                        type="submit"
+                                        className="flex-1 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700"
+                                    >
+                                        Save Configuration
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowConfigModal(false);
+                                            setIsConfigured(true);
+                                            loadDashboardData();
+                                        }}
+                                        className="flex-1 bg-gray-200 text-gray-700 py-3 rounded-lg font-semibold hover:bg-gray-300"
+                                    >
+                                        Skip (Use Demo Data)
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            }
+
+            // Account Detail View
+            if (selectedAccount) {
+                const sortedSDRs = [...selectedAccount.sdrs].sort((a, b) => b.meetingQualified - a.meetingQualified);
+                
+                return (
+                    <div className="min-h-screen bg-gray-50">
+                        {/* Header */}
+                        <div className="bg-white shadow-sm border-b border-gray-200">
+                            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-4">
+                                        <button
+                                            onClick={handleBackToAccounts}
+                                            className="p-2 hover:bg-gray-100 rounded-lg transition"
+                                        >
+                                            <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                            </svg>
+                                        </button>
+                                        <div>
+                                            <h1 className="text-2xl font-bold text-gray-900">{selectedAccount.name}</h1>
+                                            <p className="text-sm text-gray-500">{selectedAccount.sdrCount} SDRs • {selectedPeriod === 'thisMonth' ? 'This Month' : selectedPeriod === 'lastMonth' ? 'Last Month' : 'Today'}</p>
+                                        </div>
+                                    </div>
+                                    <div className="flex gap-3">
+                                        <select
+                                            value={selectedPeriod}
+                                            onChange={(e) => setSelectedPeriod(e.target.value)}
+                                            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="today">Today</option>
+                                            <option value="thisMonth">This Month</option>
+                                            <option value="lastMonth">Last Month</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Account Summary Cards */}
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-8">
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">Calls Made</p>
+                                    <p className="text-2xl font-bold text-gray-900">{selectedAccount.totals.callsMade}</p>
+                                </div>
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">Calls Connected</p>
+                                    <p className="text-2xl font-bold text-blue-600">{selectedAccount.totals.callsConnected}</p>
+                                </div>
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">Emails Sent</p>
+                                    <p className="text-2xl font-bold text-purple-600">{selectedAccount.totals.emailsSent}</p>
+                                </div>
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">Meetings Scheduled</p>
+                                    <p className="text-2xl font-bold text-orange-600">{selectedAccount.totals.meetingsScheduled}</p>
+                                </div>
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">Qualified</p>
+                                    <p className="text-2xl font-bold text-green-600">{selectedAccount.totals.meetingQualified}</p>
+                                </div>
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">Total Bonus</p>
+                                    <p className="text-2xl font-bold text-yellow-600">${selectedAccount.totals.bonus}</p>
+                                </div>
+                                <div className="bg-white rounded-xl shadow-sm p-4">
+                                    <p className="text-xs text-gray-500 uppercase mb-1">KPIs Met</p>
+                                    <p className="text-2xl font-bold text-red-600">{selectedAccount.totals.kpisMet}</p>
+                                </div>
+                            </div>
+
+                            {/* SDR Table */}
+                            <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+                                <div className="px-6 py-4 border-b border-gray-200">
+                                    <h2 className="text-lg font-semibold text-gray-900">SDR Performance</h2>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SDR Name</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Calls Made</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Calls Connected</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Connect %</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Emails Sent</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Meetings Scheduled</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Meeting Qualified</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Bonus</th>
+                                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {sortedSDRs.map((sdr, index) => {
+                                                const connectRate = sdr.callsMade > 0 ? ((sdr.callsConnected / sdr.callsMade) * 100).toFixed(1) : 0;
+                                                return (
+                                                    <tr key={sdr.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <div className="flex items-center">
+                                                                {index === 0 && <span className="text-xl mr-2">🥇</span>}
+                                                                {index === 1 && <span className="text-xl mr-2">🥈</span>}
+                                                                {index === 2 && <span className="text-xl mr-2">🥉</span>}
+                                                                <span className="text-sm font-medium text-gray-900">#{index + 1}</span>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className="text-sm font-semibold text-gray-900">{sdr.name}</span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className="text-sm text-gray-900">{sdr.callsMade}</span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className="text-sm font-semibold text-blue-600">{sdr.callsConnected}</span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className={`text-sm font-medium ${connectRate >= 20 ? 'text-green-600' : 'text-gray-600'}`}>
+                                                                {connectRate}%
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className="text-sm text-gray-900">{sdr.emailsSent}</span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className="text-sm font-semibold text-orange-600">{sdr.meetingsScheduled}</span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className={`text-sm font-bold ${sdr.meetingQualified >= 10 ? 'text-green-600' : 'text-gray-900'}`}>
+                                                                {sdr.meetingQualified}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            <span className="text-sm font-bold text-green-600">${sdr.bonus}</span>
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap">
+                                                            {sdr.kpiMet ? (
+                                                                <span className="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                                                                    🎯 KPI Met
+                                                                </span>
+                                                            ) : (
+                                                                <span className="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
+                                                                    In Progress
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            // Main Accounts Dashboard
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    {/* Header */}
+                    <div className="bg-white shadow-sm border-b border-gray-200">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+                            <div className="flex justify-between items-center">
+                                <div>
+                                    <h1 className="text-2xl font-bold text-gray-900">Client Accounts Dashboard</h1>
+                                    <p className="text-sm text-gray-500 mt-1">Managing {accounts.length} client accounts • ~60 SDRs total</p>
+                                </div>
+                                <div className="flex gap-3">
+                                    <select
+                                        value={selectedPeriod}
+                                        onChange={(e) => {
+                                            setSelectedPeriod(e.target.value);
+                                            loadDashboardData();
+                                        }}
+                                        className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                    >
+                                        <option value="today">Today</option>
+                                        <option value="thisMonth">This Month</option>
+                                        <option value="lastMonth">Last Month</option>
+                                    </select>
+                                    <button
+                                        onClick={loadDashboardData}
+                                        className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center gap-2"
+                                    >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                        </svg>
+                                        Refresh
+                                    </button>
+                                    <button
+                                        onClick={() => setShowConfigModal(true)}
+                                        className="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                                    >
+                                        ⚙️ Configure
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Global Summary */}
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6">
+                            <div className="bg-gradient-to-br from-gray-700 to-gray-900 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">Calls Made</p>
+                                <p className="text-3xl font-bold">{globalTotals.callsMade.toLocaleString()}</p>
+                            </div>
+                            <div className="bg-gradient-to-br from-blue-500 to-blue-700 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">Calls Connected</p>
+                                <p className="text-3xl font-bold">{globalTotals.callsConnected.toLocaleString()}</p>
+                            </div>
+                            <div className="bg-gradient-to-br from-purple-500 to-purple-700 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">Emails Sent</p>
+                                <p className="text-3xl font-bold">{globalTotals.emailsSent.toLocaleString()}</p>
+                            </div>
+                            <div className="bg-gradient-to-br from-orange-500 to-orange-700 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">Meetings Scheduled</p>
+                                <p className="text-3xl font-bold">{globalTotals.meetingsScheduled}</p>
+                            </div>
+                            <div className="bg-gradient-to-br from-green-500 to-green-700 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">Qualified</p>
+                                <p className="text-3xl font-bold">{globalTotals.meetingQualified}</p>
+                            </div>
+                            <div className="bg-gradient-to-br from-yellow-500 to-yellow-700 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">Total Bonuses</p>
+                                <p className="text-3xl font-bold">${globalTotals.bonus.toLocaleString()}</p>
+                            </div>
+                            <div className="bg-gradient-to-br from-red-500 to-red-700 rounded-xl shadow-lg p-5 text-white">
+                                <p className="text-xs uppercase mb-1 opacity-80">KPIs Met</p>
+                                <p className="text-3xl font-bold">{globalTotals.kpisMet}</p>
+                            </div>
+                        </div>
+
+                        {/* Search */}
+                        <div className="mb-6">
+                            <input
+                                type="text"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                placeholder="Search client accounts..."
+                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
+                        </div>
+
+                        {/* Loading State */}
+                        {loading && (
+                            <div className="bg-white rounded-xl shadow-sm p-12 text-center">
+                                <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+                                <p className="mt-4 text-gray-600">Loading accounts...</p>
+                            </div>
+                        )}
+
+                        {/* Account Cards Grid */}
+                        {!loading && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                                {filteredAccounts.map(account => (
+                                    <div
+                                        key={account.id}
+                                        onClick={() => handleAccountClick(account)}
+                                        className="bg-white rounded-xl shadow-sm hover:shadow-xl transition-all duration-200 cursor-pointer border-2 border-transparent hover:border-blue-500 overflow-hidden"
+                                    >
+                                        <div className="bg-gradient-to-r from-blue-600 to-blue-800 p-4 text-white">
+                                            <h3 className="text-xl font-bold mb-1">{account.name}</h3>
+                                            <p className="text-sm opacity-90">{account.sdrCount} SDRs</p>
+                                        </div>
+                                        
+                                        <div className="p-5 space-y-3">
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <div>
+                                                    <p className="text-xs text-gray-500">Calls Made</p>
+                                                    <p className="text-lg font-bold text-gray-900">{account.totals.callsMade}</p>
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs text-gray-500">Connected</p>
+                                                    <p className="text-lg font-bold text-blue-600">{account.totals.callsConnected}</p>
+                                                </div>
+                                            </div>
+                                            
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <div>
+                                                    <p className="text-xs text-gray-500">Emails</p>
+                                                    <p className="text-lg font-bold text-purple-600">{account.totals.emailsSent}</p>
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs text-gray-500">Scheduled</p>
+                                                    <p className="text-lg font-bold text-orange-600">{account.totals.meetingsScheduled}</p>
+                                                </div>
+                                            </div>
+                                            
+                                            <div className="pt-3 border-t border-gray-200">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <span className="text-sm text-gray-600">Qualified</span>
+                                                    <span className="text-xl font-bold text-green-600">{account.totals.meetingQualified}</span>
+                                                </div>
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-sm font-medium text-gray-700">Bonus</span>
+                                                    <span className="text-xl font-bold text-green-600">${account.totals.bonus}</span>
+                                                </div>
+                                            </div>
+                                            
+                                            {account.totals.kpisMet > 0 && (
+                                                <div className="bg-green-50 rounded-lg p-2 text-center">
+                                                    <span className="text-xs font-semibold text-green-700">
+                                                        🎯 {account.totals.kpisMet} KPI{account.totals.kpisMet > 1 ? 's' : ''} Met
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        
+                                        <div className="bg-gray-50 px-5 py-3 flex justify-between items-center">
+                                            <span className="text-sm text-gray-600">Click to view details</span>
+                                            <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<Dashboard />, document.getElementById('root'));
+    </script>
+</body>
+</html>
